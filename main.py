@@ -25,8 +25,16 @@ try:
 except Exception:
     HAS_TRAY = False
 
-CFG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gamepad_mouse.log")
+def _base_dir():
+    """程序所在目录：源码运行取脚本目录，PyInstaller 打包后取 exe 所在目录。
+    保证 config.json / 日志 始终写在可执行文件旁边（而非临时解压目录）。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+CFG_PATH = os.path.join(_base_dir(), "config.json")
+LOG_PATH = os.path.join(_base_dir(), "gamepad_mouse.log")
 TICK_MS = 1000 // 60  # 60Hz
 
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -566,6 +574,7 @@ def build_ui():
     v_sens = tk.DoubleVar(value=state.sensitivity)
     v_dead = tk.DoubleVar(value=state.deadzone)
     v_scroll = tk.DoubleVar(value=state.scroll_speed)
+    v_exp = tk.DoubleVar(value=state.exponent)
     status = tk.StringVar()
     axis_var = tk.StringVar()
 
@@ -575,10 +584,11 @@ def build_ui():
             state.sensitivity = v_sens.get()
             state.deadzone = v_dead.get()
             state.scroll_speed = v_scroll.get()
+            state.exponent = v_exp.get()
             save_config()
         except Exception:
             logging.exception("sync failed")
-    for var in (v_enable, v_sens, v_dead, v_scroll):
+    for var in (v_enable, v_sens, v_dead, v_scroll, v_exp):
         var.trace_add("write", lambda *_: sync())
 
     frm = ttk.Frame(root, padding=12)
@@ -594,8 +604,9 @@ def build_ui():
     slider(1, "灵敏度", v_sens, 3, 60, 1)
     slider(2, "死区", v_dead, 0.0, 0.5, 0.01)
     slider(3, "滚动速度", v_scroll, 1, 20, 1)
+    slider(4, "曲线系数", v_exp, 1.0, 3.0, 0.01)
     ttk.Label(frm, textvariable=axis_var, foreground="#4488aa").grid(
-        row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
     def poll():
         try:
@@ -621,9 +632,15 @@ def build_ui():
         root.after(120, poll)
 
     ttk.Label(frm,
-              text=f"提示: {'+'.join(state.toggle_hotkey)} 启停 | {'+'.join(state.osk_hotkey)} "
-                   f"开关虚拟键盘（组合键可在 config.json 修改）",
-              foreground="#888").grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
+              text=f"组合键: {'+'.join(state.toggle_hotkey)} 启停 | {'+'.join(state.osk_hotkey)} "
+                   f"开关虚拟键盘（可点下方「高级设置」修改）",
+              foreground="#888").grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+    def open_advanced():
+        _advanced_settings(root)
+
+    ttk.Button(frm, text="高级设置…", command=lambda: open_advanced()).grid(
+        row=7, column=0, columnspan=2, sticky="we", pady=4)
 
     def quit_now():
         running.clear()
@@ -639,11 +656,92 @@ def build_ui():
             quit_now()
 
     ttk.Button(frm, text="保存并退出", command=quit_now).grid(
-        row=6, column=0, columnspan=2, sticky="we", pady=(10, 0))
+        row=8, column=0, columnspan=2, sticky="we", pady=(10, 0))
 
     root.protocol("WM_DELETE_WINDOW", hide)
     root.after(120, poll)
     return root, None, None, quit_now
+
+
+def _advanced_settings(root):
+    """高级设置子窗口：调 config.json 里主面板未覆盖的参数。改动即时写回并保存。"""
+    w = tk.Toplevel(root)
+    w.title("Gamepad Mouse - 高级设置")
+    w.resizable(False, False)
+    w.transient(root)
+    w.grab_set()
+
+    frm = ttk.Frame(w, padding=12)
+    frm.grid()
+
+    v_auto = tk.BooleanVar(value=state.osk_auto_detect)
+    v_delay = tk.DoubleVar(value=state.osk_nav_delay)
+    v_repeat = tk.DoubleVar(value=state.osk_nav_repeat)
+
+    opts = ["A", "B", "X", "Y", "LB", "RB", "BACK", "START", "LS", "RS"]
+    v_toggle = [tk.StringVar(value=c) for c in state.toggle_hotkey]
+    v_osk = [tk.StringVar(value=c) for c in state.osk_hotkey]
+
+    def sync_hotkey():
+        togg = [v.get() for v in v_toggle if v.get() in opts]
+        oskh = [v.get() for v in v_osk if v.get() in opts]
+        # 单键也合法（保持至少 1 个，去重）
+        state.toggle_hotkey = _norm_hotkey(togg, ["BACK", "START"])
+        state.osk_hotkey = _norm_hotkey(oskh, ["LB", "RB"])
+
+    def sync_all(*_):
+        try:
+            state.osk_auto_detect = bool(v_auto.get())
+            state.osk_nav_delay = max(0.1, min(float(v_delay.get()), 2.0))
+            state.osk_nav_repeat = max(0.05, min(float(v_repeat.get()), 1.0))
+            sync_hotkey()
+            save_config()
+        except Exception:
+            logging.exception("advanced sync failed")
+
+    r = 0
+    ttk.Checkbutton(frm, text="检测到输入框时自动弹出虚拟键盘", variable=v_auto,
+                    command=sync_all).grid(row=r, column=0, columnspan=2, sticky="w", pady=4)
+
+    def a_slider(label, var, lo, hi):
+        nonlocal r
+        r += 1
+        ttk.Label(frm, text=label).grid(row=r, column=0, sticky="w", pady=3, padx=(0, 6))
+        ttk.Scale(frm, from_=lo, to=hi, variable=var, command=lambda _: sync_all()).grid(
+            row=r, column=1, sticky="we")
+
+    a_slider("键盘导航延迟(秒)", v_delay, 0.1, 2.0)
+    a_slider("键盘导航重复(秒)", v_repeat, 0.05, 1.0)
+
+    def hotkey_row(label, vars_):
+        nonlocal r
+        r += 1
+        ttk.Label(frm, text=label).grid(row=r, column=0, sticky="w", pady=3, padx=(0, 6))
+        cell = ttk.Frame(frm)
+        cell.grid(row=r, column=1, sticky="w")
+        for i, v in enumerate(vars_):
+            ttk.Combobox(cell, textvariable=v, values=opts, width=6,
+                         state="readonly").grid(row=0, column=i, padx=2)
+            cell.columnconfigure(i, weight=1)
+        ttk.Label(cell, text="组合，同时按下", foreground="#888").grid(
+            row=0, column=len(vars_))
+
+    hotkey_row("启停组合键", v_toggle)
+    hotkey_row("键盘开关组合键", v_osk)
+
+    r += 1
+    ttk.Label(frm,
+              text="组合键为空或非法时自动回退默认。\n改动即时保存，重启后保持。",
+              foreground="#888").grid(row=r, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+    # 首次打开后绑定事件，避免初始赋值触发保存
+    def bind():
+        for v in v_toggle + v_osk:
+            v.trace_add("write", lambda *_: sync_all())
+    w.after(50, bind)
+
+    w.update_idletasks()
+    return w
 
 
 def _ui_err(exc_type, exc, tb):
