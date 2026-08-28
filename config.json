@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "sensitivity": 13.47982062780269,
+  "deadzone": 0.04666666666666667,
+  "scroll_speed": 8.0,
+  "exponent": 1.5,
+  "axis_map": {
+    "lx": 0,
+    "ly": 1,
+    "rx": 2,
+    "ry": 3
+  },
+  "osk_hotkey": [
+    "LB",
+    "RB"
+  ],
+  "toggle_hotkey": [
+    "BACK",
+    "START"
+  ],
+  "osk_auto_detect": true,
+  "osk_colors": {
+    "KEY_BG": "#000000",
+    "KEY_FG": "#f0f0f2",
+    "SMALL_FG": "#8f8f9a",
+    "SMALL_ON": "#8fd0ff",
+    "HL_BG": "#2d7dd2",
+    "HL_FG": "#ffffff",
+    "GLOW": "#4aa3ff",
+    "ACT_BG": "#b06a1f",
+    "ACT_FG": "#ffffff",
+    "BACKLIT": "#3f6fa8",
+    "IME_CN": "#1f7a3d"
+  },
+  "osk_nav_delay": 0.22,
+  "osk_nav_repeat": 0.11,
+  "_buttons_note": "手柄按钮名（toggle_hotkey=启停、osk_hotkey=虚拟键盘开关，组合写两个按钮名即可）。按钮名为配置可用的键位代码，对应常见中文名/符号：A=键A/右下键/✕(叉)、B=键B/右下键/○(圈)、X=键X/左上键/□(方)、Y=键Y/左上键/△(三角)、LB=左肩键、RB=右肩键(常叫右扳机)、BACK=返回键、START=菜单键、LS=左摇杆按下、RS=右摇杆按下。补充：LT=左扳机、RT=右扳机为肩键下方的扳机键，本项目不单独用作组合键(如需引用请用 LB/RB)。示例：[\"LB\",\"RB\"] 表示同时按下 LB 和 RB 触发。",
+  "_colors_note": "键盘配色参考（osk_colors 值用 #RRGGBB 十六进制，可复制下方任一颜色替换 KEY_BG/HL_BG/BACKLIT 等键）。常见 RGB 色值：黑=#000000、白=#ffffff、灰=#808080、银=#c0c0c0、红=#ff0000、深红=#800000、橙=#ff8c00、橙黄=#ffa500、金=#ffd700、黄=#ffff00、黄绿=#7fff00、绿=#00ff00、深绿=#008000、青=#00ffff、青绿=#008080、天蓝=#87ceeb、蓝=#0000ff、深蓝=#000080、紫=#800080、紫罗兰=#ee82ee、粉=#ff69b4、棕=#a52a2a、橄榄=#808000、蓝灰=#708090。例：把键帽背景改红色 → \"KEY_BG\":\"#ff0000\"。"
+}
